@@ -367,25 +367,6 @@ function details(id, token, fields){
   return api(store.get("placesKey"), "places/" + encodeURIComponent(id) + "?" +
     new URLSearchParams({languageCode: "tr", regionCode: "TR", sessionToken: token}), fields);
 }
-// Öneriden tek bir işletme seçildi: yarıçap ve puan filtresi uygulanmadan o yer gösterilir.
-async function showPlace(it, token){
-  $("q").blur(); $("go").disabled = true; $("list").replaceChildren(); say("Aranıyor…");
-  try {
-    const p = await details(it.id, token, PLACE.join(","));
-    $("list").append(card({p, n: p.userRatingCount || 0,
-      m: pick && p.location ? meters(pick.lat, pick.lng, p.location.latitude, p.location.longitude) : null}));
-    say("Seçtiğiniz yer. Çevredeki benzerleri için genel bir kelime yazıp Ara'ya basın.");
-    $("status").scrollIntoView({behavior: "smooth", block: "start"});
-  } catch (err) { say(err.message, true); }
-  finally { $("go").disabled = false; }
-}
-
-suggest($("q"), $("q").parentNode, () => ({includeQueryPredictions: true}),
-  s => {
-    if (s.queryPrediction) return {text: s.queryPrediction.text.text};
-    const it = placeItem(s); return it && {...it, text: it.main || it.text};
-  },
-  (it, token) => it.id ? showPlace(it, token) : $("search").requestSubmit(), msg => say(msg, true));
 suggest($("addr"), document.querySelector(".find"), () => ({includedRegionCodes: ["tr"]}),
   placeItem, (it, token) => goToPlace(it.main, () => details(it.id, token, "location,formattedAddress")),
   msg => where(msg, true));
