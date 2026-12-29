@@ -35,6 +35,11 @@ button{border:0;cursor:pointer}
 .field{margin-bottom:12px}
 .find{display:grid;grid-template-columns:1fr auto;gap:8px}
 .find button{background:var(--card);border:1px solid var(--line);color:var(--acc);font-weight:600;padding:0 16px}
+.box{position:relative;min-width:0}
+.box input{padding-right:46px}
+.box input::-webkit-search-cancel-button{display:none}
+.find .x,.x{position:absolute;right:1px;top:1px;bottom:1px;width:44px;min-height:0;padding:0;border:0;background:none;color:var(--soft);display:grid;place-items:center}
+.box input:placeholder-shown + .x{display:none}
 .sug{border:1px solid var(--line);background:var(--card);border-radius:10px;margin-top:4px;overflow:hidden}
 .sug div{padding:10px 12px;min-height:44px;cursor:pointer;border-bottom:1px solid var(--line)}
 .sug div.on,.sug div:active{background:var(--bg)}
@@ -72,9 +77,9 @@ h2{font-size:18px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
 
 <form id="search" novalidate>
   <div class="field"><label for="q">Ne arıyorsunuz?</label>
-    <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="lastik tamir"></div>
+    <div class="box"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="lastik tamir"><button type="button" class="x" aria-label="Aramayı temizle"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div></div>
   <div class="field"><label for="addr">Nerede? Adres yazın veya haritayı kaydırın</label>
-    <div class="find"><input id="addr" type="text" autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Beşiktaş iskele"><button type="button" id="find">Bul</button></div></div>
+    <div class="find"><div class="box"><input id="addr" type="text" autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="Beşiktaş iskele"><button type="button" class="x" aria-label="Adresi temizle"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><button type="button" id="find">Bul</button></div></div>
   <div id="mapbox"><div id="map"></div>
     <svg id="pin" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 41C16 41 30 25 30 15A14 14 0 0 0 2 15C2 25 16 41 16 41Z" fill="#c8321c" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15" r="5" fill="#fff"/></svg>
     <button type="button" id="me" aria-label="Konumuma git"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button></div>
@@ -285,7 +290,7 @@ function suggest(input, after, makeBody, toItem, choose, fail){
     }), el("p", "", "Google Maps"));
     mark(-1); box.hidden = false; input.setAttribute("aria-expanded", "true");
   }
-  input.addEventListener("input", () => { clearTimeout(timer); turn++; timer = setTimeout(load, 300); });
+  input.addEventListener("input", () => { if (input.value.trim().length < 2) return close(); clearTimeout(timer); turn++; timer = setTimeout(load, 300); });
   input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) close(); }, 200));
   input.addEventListener("keydown", e => {
     if (e.key === "Escape") return close();
@@ -375,7 +380,7 @@ async function showPlace(it, token){
   finally { $("go").disabled = false; }
 }
 
-suggest($("q"), $("q"), () => ({includeQueryPredictions: true}),
+suggest($("q"), $("q").parentNode, () => ({includeQueryPredictions: true}),
   s => {
     if (s.queryPrediction) return {text: s.queryPrediction.text.text};
     const it = placeItem(s); return it && {...it, text: it.main || it.text};
@@ -385,6 +390,11 @@ suggest($("addr"), document.querySelector(".find"), () => ({includedRegionCodes:
   placeItem, (it, token) => goToPlace(it.main, () => details(it.id, token, "location,formattedAddress")),
   msg => where(msg, true));
 
+for (const x of document.querySelectorAll(".x")){
+  const input = x.previousElementSibling;
+  x.addEventListener("mousedown", e => e.preventDefault());        // klavye açık kalsın
+  x.addEventListener("click", () => { input.value = ""; input.dispatchEvent(new Event("input")); input.focus(); });
+}
 $("find").addEventListener("click", findAddress);
 $("me").addEventListener("click", () => { moved = false; goToMe().catch(meFailed); });
 let radiusTimer = 0;
