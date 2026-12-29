@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yakınımda">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Yakınımda</title>
+<style>
+:root{--bg:#eef1f0;--card:#fff;--ink:#17211f;--soft:#5b6865;--line:#d5dcda;--acc:#0b6b5d;--on:#fff;--bad:#a8321f}
+@media (prefers-color-scheme:dark){:root{--bg:#101615;--card:#1a2321;--ink:#e8eeec;--soft:#9caaa6;--line:#2d3936;--acc:#5cc9b5;--on:#07211c;--bad:#ff9a85}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px)}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:28px;margin:0;letter-spacing:-.02em}
+label{display:block;font-size:14px;color:var(--soft);margin-bottom:4px}
+input,select,button{font:inherit;color:inherit;border-radius:10px;min-height:46px}
+input,select{width:100%;border:1px solid var(--line);background:var(--card);padding:8px 12px}
+button{border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.main{width:100%;background:var(--acc);color:var(--on);font-weight:600}
+.main:disabled{opacity:.55}
+.plain{background:none;color:var(--acc);padding:0 4px}
+#settings{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px;margin-bottom:16px}
+#settings p{font-size:14px;color:var(--soft);margin:8px 0 12px}
+#picker{margin:0 0 12px}
+.find{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:8px}
+.find button{background:var(--card);border:1px solid var(--line);color:var(--acc);font-weight:600;padding:0 16px}
+#mapbox{position:relative;height:300px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#map{height:100%}
+#pin{position:absolute;left:50%;top:50%;width:32px;height:42px;transform:translate(-50%,-100%);pointer-events:none}
+#where{margin:6px 0 0;font-size:14px;color:var(--soft)}
+#where.err{color:var(--bad)}
+#status{margin:16px 0 8px;color:var(--soft);font-size:15px}
+#status.err{color:var(--bad)}
+ol{list-style:none;margin:0;padding:0}
+li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+h2{font-size:18px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
+.facts{font-variant-numeric:tabular-nums}
+.addr{font-size:14px;color:var(--soft);margin-top:4px;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;margin-top:10px}
+.acts a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:10px;color:var(--acc);text-decoration:none;font-weight:600;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Yakınımda</h1><button class="plain" id="toggle" type="button" aria-controls="settings">Ayarlar</button></header>
+
+<form id="settings" hidden>
+  <label for="key">Google Places API anahtarı</label>
+  <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <p>Yalnızca bu telefonda saklanır ve sadece Google'a gönderilir.</p>
+  <button class="main">Kaydet</button>
+</form>
+
+<form id="search">
+  <label for="q">Ne arıyorsunuz?</label>
+  <input id="q" type="search" enterkeyhint="search" placeholder="lastik tamir" required>
+  <div class="two">
+    <div><label for="r">Yarıçap</label><select id="r">
+      <option value="500">500 m</option><option value="1000">1 km</option><option value="3000" selected>3 km</option>
+      <option value="5000">5 km</option><option value="10000">10 km</option><option value="25000">25 km</option></select></div>
+    <div><label for="p">En düşük puan</label><select id="p">
+      <option value="0">Fark etmez</option><option value="3.5">3,5</option><option value="4" selected>4,0</option>
+      <option value="4.3">4,3</option><option value="4.5">4,5</option><option value="4.7">4,7</option></select></div>
+  </div>
+  <div style="margin-bottom:12px"><label for="mode">Nerede?</label><select id="mode">
+    <option value="gps">Şu anki konumum</option><option value="map">Haritadan veya adresten seç</option></select></div>
+  <div id="picker" hidden>
+    <label for="addr">Adres, semt veya yer adı</label>
+    <div class="find"><input id="addr" type="text" autocomplete="off" enterkeyhint="search" placeholder="Beşiktaş iskele"><button type="button" id="find">Bul</button></div>
+    <div id="mapbox"><div id="map"></div>
+      <svg id="pin" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 41C16 41 30 25 30 15A14 14 0 0 0 2 15C2 25 16 41 16 41Z" fill="#c8321c" stroke="#fff" stroke-width="2"/><circle cx="16" cy="15" r="5" fill="#fff"/></svg></div>
+    <p id="where" role="status"></p>
+  </div>
+  <button class="main" id="go">Ara</button>
+</form>
+
+<p id="status" role="status"></p>
+<ol id="list"></ol>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k, v){ try { localStorage.setItem(k, v); return true; } catch { return false; } }
+};
+const FIELDS = ["id","displayName","rating","userRatingCount","location","formattedAddress",
+  "nationalPhoneNumber","currentOpeningHours.openNow"].map(f => "places." + f).join(",") + ",nextPageToken";
+
+function say(text, err){ $("status").textContent = text; $("status").className = err ? "err" : ""; }
+
+function locate(){
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error("Bu tarayıcı konum bilgisini desteklemiyor."));
+    navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => no(new Error(
+      e.code === 1 ? "Konum izni verilmedi. iPhone'da Ayarlar > Gizlilik ve Güvenlik > Konum Servisleri > Safari Web Siteleri bölümünden izin verin."
+      : e.code === 3 ? "Konum zamanında alınamadı. Tekrar deneyin."
+      : "Konum bulunamadı. Konum Servisleri'nin açık olduğundan emin olun.")),
+      {enableHighAccuracy: true, timeout: 20000, maximumAge: 60000});
+  });
+}
+
+function meters(aLat, aLng, bLat, bLng){
+  const d = Math.PI / 180;
+  const h = Math.sin((bLat - aLat) * d / 2) ** 2 +
+    Math.cos(aLat * d) * Math.cos(bLat * d) * Math.sin((bLng - aLng) * d / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
+}
+
+async function post(key, body, fields){
+  let res;
+  try {
+    res = await fetch("https://places.googleapis.com/v1/places:searchText", {method: "POST",
+      headers: {"Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": fields},
+      body: JSON.stringify(body)});
+  } catch { throw new Error("Google'a ulaşılamadı. İnternet bağlantınızı kontrol edin."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok){
+    const msg = (data.error && data.error.message) || "";
+    throw new Error(res.status === 429 ? "Google arama kotası doldu. Daha sonra tekrar deneyin."
+      : `Google aramayı reddetti (${res.status}). Ayarlar'dan API anahtarını kontrol edin. ${msg}`);
+  }
+  return data;
+}
+
+async function fetchPlaces(key, q, lat, lng, radius, minRating){
+  const body = {textQuery: q, languageCode: "tr", regionCode: "TR", pageSize: 20,
+    locationBias: {circle: {center: {latitude: lat, longitude: lng}, radius}}};
+  // API 0,5'in katına YUKARI yuvarlar; aşağı yuvarlayıp gönder, kesin eşik aşağıda uygulanır.
+  const apiMin = Math.floor(minRating * 2) / 2;
+  if (apiMin > 0) body.minRating = apiMin;
+  const all = new Map();
+  for (let page = 0; page < 3; page++){          // Google toplamda en fazla 60 sonuç verir
+    const data = await post(key, body, FIELDS);
+    for (const p of data.places || []) all.set(p.id, p);
+    if (!data.nextPageToken) break;
+    body.pageToken = data.nextPageToken;
+  }
+  return [...all.values()];
+}
+
+/* --- Haritadan / adresten nokta seçme --- */
+let moved = false, pick = null, map = null, circle = null, mapJob = null;   // pick: {lat, lng}
+try { pick = JSON.parse(store.get("pick")); } catch {}
+
+function where(text, err){ $("where").textContent = text; $("where").className = err ? "err" : ""; }
+function setPick(lat, lng){ pick = {lat, lng}; store.set("pick", JSON.stringify(pick)); }
+
+function mapFailed(){
+  $("mapbox").hidden = true; map = null;
+  where("Harita açılamadı. Google anahtarınızda Maps JavaScript API açık olmalı. Adres aramayı yine de kullanabilirsiniz.", true);
+}
+window.gm_authFailure = mapFailed;               // Google anahtarı reddederse bunu çağırır
+
+function loadMaps(key){
+  return mapJob = mapJob || new Promise((ok, no) => {
+    window.mapsReady = ok;
+    const sc = document.createElement("script");
+    sc.src = "https://maps.googleapis.com/maps/api/js?" + new URLSearchParams({key, v: "weekly",
+      language: "tr", region: "TR", loading: "async", callback: "mapsReady"});
+    sc.onerror = no;
+    document.head.append(sc);
+  });
+}
+
+function showRadius(){
+  if (!map || !pick) return;
+  moved = false;
+  circle.setRadius(+$("r").value);
+  circle.setCenter(pick);
+  map.fitBounds(circle.getBounds(), 8);
+}
+
+async function openPicker(){
+  const key = store.get("placesKey");
+  if (!key) return where("Önce Ayarlar'dan Google API anahtarınızı kaydedin.", true);
+  if (map) return;
+  where("Harita yükleniyor…");
+  try { await loadMaps(key); } catch { return mapFailed(); }
+  if (map || $("mapbox").hidden) return;
+  map = new google.maps.Map($("map"), {center: pick || {lat: 39, lng: 35}, zoom: pick ? 14 : 5,
+    gestureHandling: "greedy", disableDefaultUI: true, zoomControl: true, clickableIcons: false});
+  circle = new google.maps.Circle({map, clickable: false, strokeColor: "#0b6b5d", strokeWeight: 2,
+    fillColor: "#0b6b5d", fillOpacity: .1, radius: +$("r").value, center: pick || {lat: 39, lng: 35}});
+  // Haritanın ortası = seçilen nokta. Hareket durunca (idle), kullanıcı haritaya dokunduysa ve orta kaydıysa kaydedilir
+  // (iki parmakla yakınlaştırma da ortayı kaydırabilir).
+  map.addListener("center_changed", () => { if (moved) circle.setCenter(map.getCenter()); });
+  let last = map.getCenter();
+  map.addListener("idle", () => {
+    const c = map.getCenter(), shift = meters(last.lat(), last.lng(), c.lat(), c.lng()), user = moved;
+    last = c; moved = false;
+    if (!user || shift < 1) return;
+    setPick(c.lat(), c.lng()); circle.setCenter(pick);
+    where("Seçilen nokta: " + pick.lat.toFixed(5) + ", " + pick.lng.toFixed(5));
+  });
+  for (const ev of ["pointerdown", "touchstart", "wheel"])
+    $("mapbox").addEventListener(ev, () => { moved = true; }, {capture: true, passive: true});
+  if (pick) showRadius();
+  where("Haritayı kaydırın, iğnenin ucu arama noktasıdır.");
+}
+
+async function findAddress(){
+  const key = store.get("placesKey"), text = $("addr").value.trim();
+  if (!text) return;
+  if (!key) return where("Önce Ayarlar'dan Google API anahtarınızı kaydedin.", true);
+  $("addr").blur(); $("find").disabled = true; where("Adres aranıyor…");
+  try {
+    const data = await post(key, {textQuery: text, languageCode: "tr", regionCode: "TR", pageSize: 1},
+      "places.displayName,places.formattedAddress,places.location");
+    const p = (data.places || [])[0];
+    if (!p) return where("Adres bulunamadı. İlçe veya şehir ekleyip tekrar deneyin.", true);
+    moved = false; setPick(p.location.latitude, p.location.longitude); showRadius();
+    where("Seçilen nokta: " + [p.displayName && p.displayName.text, p.formattedAddress].filter(Boolean).join(", "));
+  } catch (err) { where(err.message, true); }
+  finally { $("find").disabled = false; }
+}
+
+function setMode(){
+  const onMap = $("mode").value === "map";
+  $("picker").hidden = !onMap; store.set("mode", $("mode").value);
+  if (onMap) openPicker();
+}
+$("mode").addEventListener("change", setMode);
+$("r").addEventListener("change", showRadius);
+$("find").addEventListener("click", findAddress);
+$("addr").addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); findAddress(); } });
+
+function el(tag, cls, text){ const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; }
+function link(text, href){ const a = el("a", "", text); a.href = href; return a; }
+
+function card(r){
+  const li = el("li"), p = r.p;
+  li.append(el("h2", "", (p.displayName && p.displayName.text) || "Adsız yer"));
+  const dist = r.m < 1000 ? Math.round(r.m) + " m" : (r.m / 1000).toLocaleString("tr", {maximumFractionDigits: 1}) + " km";
+  const facts = [p.rating ? "★ " + p.rating.toLocaleString("tr", {minimumFractionDigits: 1}) : "Puan yok",
+    r.n.toLocaleString("tr") + " değerlendirme", dist];
+  const open = p.currentOpeningHours && p.currentOpeningHours.openNow;
+  if (typeof open === "boolean") facts.push(open ? "Şu an açık" : "Şu an kapalı");
+  li.append(el("div", "facts", facts.join(" · ")), el("div", "addr", p.formattedAddress));
+  const acts = el("div", "acts");
+  const dir = link("Yol tarifi", "https://www.google.com/maps/dir/?" + new URLSearchParams({api: 1,
+    destination: p.location.latitude + "," + p.location.longitude, destination_place_id: p.id}));
+  dir.target = "_blank"; dir.rel = "noopener";
+  acts.append(dir);
+  if (p.nationalPhoneNumber) acts.append(link("Telefon et", "tel:" + p.nationalPhoneNumber.replace(/[^\d+]/g, "")));
+  li.append(acts);
+  return li;
+}
+
+$("search").addEventListener("submit", async e => {
+  e.preventDefault();
+  const key = store.get("placesKey"), q = $("q").value.trim();
+  if (!q) return;
+  if (!key){ $("settings").hidden = false; $("key").focus(); return say("Önce Google API anahtarınızı kaydedin.", true); }
+  $("q").blur(); $("go").disabled = true; $("list").replaceChildren();
+  try {
+    const radius = +$("r").value, min = +$("p").value;
+    store.set("last", JSON.stringify({q, r: $("r").value, p: $("p").value}));
+    const onMap = $("mode").value === "map";
+    if (onMap && !pick) throw new Error("Önce haritayı kaydırarak veya adres arayarak bir nokta seçin.");
+    if (!onMap) say("Konumunuz alınıyor…");
+    const c = onMap ? {latitude: pick.lat, longitude: pick.lng} : await locate();
+    say("Aranıyor…");
+    const rows = (await fetchPlaces(key, q, c.latitude, c.longitude, radius, min))
+      .filter(p => p.location && (p.rating || 0) >= min)
+      .map(p => ({p, n: p.userRatingCount || 0, m: meters(c.latitude, c.longitude, p.location.latitude, p.location.longitude)}))
+      .filter(r => r.m <= radius)
+      .sort((a, b) => b.n - a.n || (b.p.rating || 0) - (a.p.rating || 0) || a.m - b.m);
+    $("list").append(...rows.map(card));
+    say(rows.length ? `${rows.length} yer, en çok değerlendirilenden aza. ` +
+        (onMap ? "Uzaklıklar seçtiğiniz noktaya göre." : `Konum hassasiyeti: ${Math.round(c.accuracy)} m`)
+      : "Sonuç yok. Yarıçapı büyütün veya en düşük puanı azaltın.");
+  } catch (err) { say(err.message, true); }
+  finally { $("go").disabled = false; }
+});
+
+$("toggle").addEventListener("click", () => { $("settings").hidden = !$("settings").hidden; });
+$("settings").addEventListener("submit", e => {
+  e.preventDefault();
+  const old = store.get("placesKey"), ok = store.set("placesKey", $("key").value.trim());
+  if (!ok) return say("Anahtar kaydedilemedi. Safari'de Özel Dolaşım açıksa kapatın.", true);
+  $("settings").hidden = !!store.get("placesKey");
+  if (mapJob && old !== store.get("placesKey")) return location.reload();   // harita eski anahtarla yüklenmişti
+  if ($("mode").value === "map") openPicker();
+  say(store.get("placesKey") ? "Anahtar kaydedildi." : "Anahtar silindi.");
+});
+
+$("key").value = store.get("placesKey");
+$("settings").hidden = !!store.get("placesKey");
+try { const l = JSON.parse(store.get("last")); $("q").value = l.q; $("r").value = l.r; $("p").value = l.p; } catch {}
+if (store.get("mode") === "map"){ $("mode").value = "map"; setMode(); }
+</script>
+</body>
+</html>
