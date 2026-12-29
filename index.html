@@ -27,6 +27,11 @@ input,select{width:100%;border:1px solid var(--line);background:var(--card);padd
 button{border:0;cursor:pointer}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.step{display:grid;grid-template-columns:44px 1fr 44px;border:1px solid var(--line);background:var(--card);border-radius:10px;overflow:hidden}
+.step input{border:0;border-radius:0;min-width:0;min-height:44px;padding:0;text-align:center;font-variant-numeric:tabular-nums}
+.step button{min-height:44px;padding:0;border-radius:0;background:none;color:var(--acc);font-size:22px;font-weight:600;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.step button:active{background:var(--bg)}
+.step :focus-visible{outline-offset:-3px}
 .main{width:100%;background:var(--acc);color:var(--on);font-weight:600}
 .main:disabled{opacity:.55}
 .plain{background:none;color:var(--acc);padding:0 4px}
@@ -86,7 +91,7 @@ h2{font-size:18px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
   <p id="where" role="status"></p>
   <div class="two">
     <div><label for="r">Yarıçap (metre)</label><input id="r" type="text" inputmode="numeric" autocomplete="off" value="3000"></div>
-    <div><label for="p">En düşük puan (1-5)</label><input id="p" type="text" inputmode="decimal" autocomplete="off" placeholder="Fark etmez" value="4,0"></div>
+    <div><label for="p">En düşük puan (1-5)</label><div class="step"><button type="button" id="down" aria-label="Puanı azalt">−</button><input id="p" type="text" inputmode="decimal" autocomplete="off" role="spinbutton" aria-valuemin="1" aria-valuemax="5" value="4,0"><button type="button" id="up" aria-label="Puanı artır">+</button></div></div>
   </div>
   <button class="main" id="go">Ara</button>
 </form>
@@ -168,11 +173,16 @@ function radius(){                               // "1.500" ve "1500" aynı; ge�
   const t = $("r").value.replace(/[.\s]/g, ""), n = /^\d+$/.test(t) ? +t : 0;
   return n <= MAX_RADIUS ? n : 0;
 }
-function minRating(){                            // "4,3" ve "4.3" aynı; boşsa 0 (fark etmez), geçersizse NaN
-  const t = $("p").value.trim().replace(",", ".");
-  if (!t) return 0;
-  return /^\d(\.\d*)?$/.test(t) && +t >= 1 && +t <= 5 ? +t : NaN;
+let rating = 4;
+function setRating(n){                           // 1-5 arasına çeker, hep "4,0" biçiminde yazar; sayı değilse eski değer kalır
+  if (!isNaN(n)) rating = Math.round(Math.min(5, Math.max(1, n)) * 10) / 10;
+  $("p").value = rating.toFixed(1).replace(".", ","); $("p").setAttribute("aria-valuenow", rating);
 }
+function readRating(){                           // elle yazılanı alır: "4,3" ve "4.3" aynı
+  const t = $("p").value.trim().replace(",", ".");
+  setRating(t ? +t : NaN);
+}
+function stepRating(d){ readRating(); setRating(rating + d / 10); }
 function setPick(lat, lng, me){
   pick = {lat, lng}; onMe = !!me; store.set("pick", JSON.stringify(pick)); $("me").classList.toggle("on", onMe);
 }
@@ -332,11 +342,12 @@ function card(r){
 $("search").addEventListener("submit", async e => {
   e.preventDefault();
   if ($("go").disabled) return;
-  const key = store.get("placesKey"), q = $("q").value.trim(), rad = radius(), min = minRating();
+  const key = store.get("placesKey"), q = $("q").value.trim(), rad = radius();
+  readRating();
+  const min = rating > 1 ? rating : 0;             // 1,0: puanı olmayanlar dahil hepsi
   if (!key){ $("settings").hidden = false; $("key").focus(); return say("Önce Google API anahtarınızı kaydedin.", true); }
   if (!q){ $("q").focus(); return say("Ne aradığınızı yazın.", true); }
   if (!rad){ $("r").focus(); return say("Yarıçapı metre olarak yazın: 1 ile 50.000 arasında bir tam sayı.", true); }
-  if (isNaN(min)){ $("p").focus(); return say("En düşük puanı 1 ile 5 arasında yazın, örneğin 4,3. Fark etmezse boş bırakın.", true); }
   if (document.activeElement) document.activeElement.blur();
   $("go").disabled = true; $("list").replaceChildren();
   try {
@@ -384,6 +395,22 @@ $("find").addEventListener("click", findAddress);
 $("me").addEventListener("click", () => { moved = false; goToMe().catch(meFailed); });
 let radiusTimer = 0;
 $("r").addEventListener("input", () => { clearTimeout(radiusTimer); radiusTimer = setTimeout(showRadius, 500); });
+$("p").addEventListener("focus", () => $("p").select());
+$("p").addEventListener("blur", readRating);
+$("p").addEventListener("keydown", e => {
+  if (e.key === "ArrowUp" || e.key === "ArrowDown"){ e.preventDefault(); stepRating(e.key === "ArrowUp" ? 1 : -1); }
+});
+for (const [id, d] of [["down", -1], ["up", 1]]){   // dokununca 0,1; basılı tutunca hızla değişir
+  let timer = 0, held = false;
+  const stop = () => clearInterval(timer);
+  $(id).addEventListener("pointerdown", () => {
+    held = false; stop();
+    timer = setTimeout(() => { held = true; timer = setInterval(() => stepRating(d), 80); }, 400);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $(id).addEventListener(ev, stop);
+  $(id).addEventListener("contextmenu", e => e.preventDefault());
+  $(id).addEventListener("click", () => { if (!held) stepRating(d); held = false; });
+}
 $("toggle").addEventListener("click", () => { $("settings").hidden = !$("settings").hidden; });
 $("settings").addEventListener("submit", e => {
   e.preventDefault();
@@ -397,7 +424,7 @@ $("settings").addEventListener("submit", e => {
 
 $("key").value = store.get("placesKey");
 $("settings").hidden = !!store.get("placesKey");
-try { const l = JSON.parse(store.get("last")); $("q").value = l.q; $("r").value = l.r; $("p").value = l.p === "0" ? "" : l.p.replace(".", ","); } catch {}
+try { const l = JSON.parse(store.get("last")); $("q").value = l.q; $("r").value = l.r; setRating(parseFloat(l.p.replace(",", ".")) || 1); } catch {}
 function start(){
   if (!store.get("placesKey")) return where("Harita, API anahtarını kaydedince açılır.");
   openMap(); goToMe().catch(meFailed);
