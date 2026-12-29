@@ -86,9 +86,7 @@ h2{font-size:18px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
   <p id="where" role="status"></p>
   <div class="two">
     <div><label for="r">Yarıçap (metre)</label><input id="r" type="text" inputmode="numeric" autocomplete="off" value="3000"></div>
-    <div><label for="p">En düşük puan</label><select id="p">
-      <option value="0">Fark etmez</option><option value="3.5">3,5</option><option value="4" selected>4,0</option>
-      <option value="4.3">4,3</option><option value="4.5">4,5</option><option value="4.7">4,7</option></select></div>
+    <div><label for="p">En düşük puan (1-5)</label><input id="p" type="text" inputmode="decimal" autocomplete="off" placeholder="Fark etmez" value="4,0"></div>
   </div>
   <button class="main" id="go">Ara</button>
 </form>
@@ -169,6 +167,11 @@ function where(text, err){ $("where").textContent = text; $("where").className =
 function radius(){                               // "1.500" ve "1500" aynı; geçersizse 0
   const t = $("r").value.replace(/[.\s]/g, ""), n = /^\d+$/.test(t) ? +t : 0;
   return n <= MAX_RADIUS ? n : 0;
+}
+function minRating(){                            // "4,3" ve "4.3" aynı; boşsa 0 (fark etmez), geçersizse NaN
+  const t = $("p").value.trim().replace(",", ".");
+  if (!t) return 0;
+  return /^\d(\.\d*)?$/.test(t) && +t >= 1 && +t <= 5 ? +t : NaN;
 }
 function setPick(lat, lng, me){
   pick = {lat, lng}; onMe = !!me; store.set("pick", JSON.stringify(pick)); $("me").classList.toggle("on", onMe);
@@ -329,10 +332,11 @@ function card(r){
 $("search").addEventListener("submit", async e => {
   e.preventDefault();
   if ($("go").disabled) return;
-  const key = store.get("placesKey"), q = $("q").value.trim(), rad = radius(), min = +$("p").value;
+  const key = store.get("placesKey"), q = $("q").value.trim(), rad = radius(), min = minRating();
   if (!key){ $("settings").hidden = false; $("key").focus(); return say("Önce Google API anahtarınızı kaydedin.", true); }
   if (!q){ $("q").focus(); return say("Ne aradığınızı yazın.", true); }
   if (!rad){ $("r").focus(); return say("Yarıçapı metre olarak yazın: 1 ile 50.000 arasında bir tam sayı.", true); }
+  if (isNaN(min)){ $("p").focus(); return say("En düşük puanı 1 ile 5 arasında yazın, örneğin 4,3. Fark etmezse boş bırakın.", true); }
   if (document.activeElement) document.activeElement.blur();
   $("go").disabled = true; $("list").replaceChildren();
   try {
@@ -393,7 +397,7 @@ $("settings").addEventListener("submit", e => {
 
 $("key").value = store.get("placesKey");
 $("settings").hidden = !!store.get("placesKey");
-try { const l = JSON.parse(store.get("last")); $("q").value = l.q; $("r").value = l.r; $("p").value = l.p; } catch {}
+try { const l = JSON.parse(store.get("last")); $("q").value = l.q; $("r").value = l.r; $("p").value = l.p === "0" ? "" : l.p.replace(".", ","); } catch {}
 function start(){
   if (!store.get("placesKey")) return where("Harita, API anahtarını kaydedince açılır.");
   openMap(); goToMe().catch(meFailed);
