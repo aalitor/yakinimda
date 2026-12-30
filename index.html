@@ -60,6 +60,12 @@ button{border:0;cursor:pointer}
 #where.err{color:var(--bad)}
 #status{margin:16px 0 8px;scroll-margin-top:calc(env(safe-area-inset-top) + 8px);color:var(--soft);font-size:15px}
 #status.err{color:var(--bad)}
+#sort{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 12px;padding:0;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+#sort label{position:relative;display:grid;place-items:center;min-height:46px;margin:0;padding:4px;text-align:center;line-height:1.2;color:var(--ink);cursor:pointer}
+#sort label + label{border-left:1px solid var(--line)}
+#sort input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
+#sort label:has(:checked){background:var(--acc);color:var(--on);font-weight:600}
+#sort label:has(:focus-visible){outline:3px solid var(--acc);outline-offset:-3px;box-shadow:inset 0 0 0 5px var(--card)}
 ol{list-style:none;margin:0;padding:0}
 li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
 h2{font-size:18px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
@@ -97,6 +103,11 @@ h2{font-size:18px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
 </form>
 
 <p id="status" role="status"></p>
+<fieldset id="sort" aria-label="Sıralama" hidden>
+  <label><input type="radio" name="sort" value="puan"><span>En yüksek puan</span></label>
+  <label><input type="radio" name="sort" value="sayi" checked><span>En çok değerlendirme</span></label>
+  <label><input type="radio" name="sort" value="yakin"><span>En yakın</span></label>
+</fieldset>
 <ol id="list"></ol>
 </main>
 <script>
@@ -339,6 +350,24 @@ function card(r){
   return li;
 }
 
+/* --- Sıralama: eldeki sonuçları dizer, Google'a yeni istek gitmez --- */
+const byRating = (a, b) => (b.p.rating || 0) - (a.p.rating || 0), byCount = (a, b) => b.n - a.n, byDist = (a, b) => a.m - b.m;
+const SORTS = {
+  puan: (a, b) => byRating(a, b) || byCount(a, b) || byDist(a, b),
+  sayi: (a, b) => byCount(a, b) || byRating(a, b) || byDist(a, b),
+  yakin: byDist
+};
+let rows = [];
+function showRows(){
+  const by = document.querySelector("#sort input:checked").value;
+  $("list").replaceChildren(...rows.sort(SORTS[by]).map(card));
+  $("sort").hidden = !rows.length;
+}
+for (const n of document.querySelectorAll("#sort input")){
+  if (n.value === store.get("sort")) n.checked = true;
+  n.addEventListener("change", () => { store.set("sort", n.value); showRows(); });
+}
+
 $("search").addEventListener("submit", async e => {
   e.preventDefault();
   if ($("go").disabled) return;
@@ -349,7 +378,7 @@ $("search").addEventListener("submit", async e => {
   if (!q){ $("q").focus(); return say("Ne aradığınızı yazın.", true); }
   if (!rad){ $("r").focus(); return say("Yarıçapı metre olarak yazın: 1 ile 50.000 arasında bir tam sayı.", true); }
   if (document.activeElement) document.activeElement.blur();
-  $("go").disabled = true; $("list").replaceChildren();
+  $("go").disabled = true; rows = []; showRows();
   try {
     store.set("last", JSON.stringify({q, r: $("r").value, p: $("p").value}));
     // Nokta telefonun konumuysa aramadan önce tazele; yolda olabilirsiniz.
@@ -360,13 +389,12 @@ $("search").addEventListener("submit", async e => {
     }
     say("Aranıyor…");
     const {lat, lng} = pick;
-    const rows = (await fetchPlaces(key, q, lat, lng, rad, min))
+    rows = (await fetchPlaces(key, q, lat, lng, rad, min))
       .filter(p => p.location && (p.rating || 0) >= min)
       .map(p => ({p, n: p.userRatingCount || 0, m: meters(lat, lng, p.location.latitude, p.location.longitude)}))
-      .filter(r => r.m <= rad)
-      .sort((a, b) => b.n - a.n || (b.p.rating || 0) - (a.p.rating || 0) || a.m - b.m);
-    $("list").append(...rows.map(card));
-    say((rows.length ? `${rows.length} yer, en çok değerlendirilenden aza. Uzaklıklar ${onMe ? "konumunuza" : "haritadaki iğneye"} göre.`
+      .filter(r => r.m <= rad);
+    showRows();
+    say((rows.length ? `${rows.length} yer. Uzaklıklar ${onMe ? "konumunuza" : "haritadaki iğneye"} göre.`
       : "Sonuç yok. Yarıçapı büyütün veya en düşük puanı azaltın.") + (stale ? " Konum yenilenemedi, son bilinen yer kullanıldı." : ""));
     if (rows.length) $("status").scrollIntoView({behavior: "smooth", block: "start"});
   } catch (err) { say(err.message, true); }
